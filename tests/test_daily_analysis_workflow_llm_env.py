@@ -58,6 +58,16 @@ def _load_daily_analysis_env() -> dict[str, str]:
     return analyze_step["env"]
 
 
+def _load_daily_analysis_run_script() -> str:
+    workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["analyze"]["steps"]
+    analyze_step = next((step for step in steps if step.get("name") == "执行股票分析"), None)
+    assert analyze_step is not None
+    run_script = analyze_step.get("run")
+    assert isinstance(run_script, str) and run_script.strip(), "analyze step run script must be non-empty"
+    return run_script
+
+
 def test_daily_analysis_maps_all_provider_template_channels() -> None:
     templates = _extract_provider_templates()
     env = _load_daily_analysis_env()
@@ -162,3 +172,11 @@ def test_env_example_includes_provider_template_channel_examples() -> None:
 
     assert "LLM_CHANNELS=ark" not in env_example
     assert "LLM_ARK_" not in env_example
+
+
+def test_daily_analysis_degrades_to_dry_run_on_llm_auth_failure() -> None:
+    run_script = _load_daily_analysis_run_script()
+
+    assert "analysis_exit_code=$?" in run_script
+    assert "grep -Eq \"All LLM models failed|litellm.AuthenticationError|Incorrect API key provided\"" in run_script
+    assert "python main.py $ANALYSIS_ARGS --dry-run" in run_script
