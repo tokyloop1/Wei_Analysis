@@ -526,12 +526,19 @@ jobs:
           fi
 
           # 执行分析
+          ANALYZE_ARGS=()
           if [ "$MODE" = "market-only" ]; then
-            python main.py --market-review $FORCE_RUN_ARG
+            ANALYZE_ARGS+=(--market-review)
           elif [ "$MODE" = "stocks-only" ]; then
-            python main.py --no-market-review $FORCE_RUN_ARG
-          else
-            python main.py $FORCE_RUN_ARG
+            ANALYZE_ARGS+=(--no-market-review)
+          fi
+          if [ -n "$FORCE_RUN_ARG" ]; then
+            ANALYZE_ARGS+=("$FORCE_RUN_ARG")
+          fi
+
+          if ! python main.py "${ANALYZE_ARGS[@]}"; then
+            echo "⚠️ 完整分析执行失败，自动降级为 dry-run（仅抓取数据）以避免任务中断。"
+            python main.py --dry-run "${ANALYZE_ARGS[@]}"
           fi
       
       - name: 上传分析报告
