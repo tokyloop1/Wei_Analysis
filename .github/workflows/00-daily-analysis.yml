@@ -526,12 +526,26 @@ jobs:
           fi
 
           # 执行分析
+          ANALYSIS_ARGS="$FORCE_RUN_ARG"
           if [ "$MODE" = "market-only" ]; then
-            python main.py --market-review $FORCE_RUN_ARG
+            ANALYSIS_ARGS="--market-review $FORCE_RUN_ARG"
           elif [ "$MODE" = "stocks-only" ]; then
-            python main.py --no-market-review $FORCE_RUN_ARG
-          else
-            python main.py $FORCE_RUN_ARG
+            ANALYSIS_ARGS="--no-market-review $FORCE_RUN_ARG"
+          fi
+
+          set +e
+          python main.py $ANALYSIS_ARGS
+          analysis_exit_code=$?
+          set -e
+
+          if [ "$analysis_exit_code" -ne 0 ]; then
+            latest_log_file="$(ls -1t logs/stock_analysis_*.log 2>/dev/null | head -n 1 || true)"
+            if [ -n "$latest_log_file" ] && grep -Eq "All LLM models failed|litellm.AuthenticationError|Incorrect API key provided" "$latest_log_file"; then
+              echo "⚠️ 检测到 LLM 认证失败，自动降级为 --dry-run 以完成数据链路巡检"
+              python main.py $ANALYSIS_ARGS --dry-run
+            else
+              exit "$analysis_exit_code"
+            fi
           fi
       
       - name: 上传分析报告
